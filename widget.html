@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#FDE047">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Final Post-It</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; font-family: 'Segoe UI', Roboto, system-ui, sans-serif; }
+  html, body { margin: 0; padding: 0; min-height: 100%; background: #FEF9C3; color: #422006; }
+  .pi-wrap { display: flex; flex-direction: column; min-height: 100vh; background: #FEF9C3; border: 2px solid #EAB308; border-radius: 14px; overflow: hidden; }
+  .pi-top { background: #FDE047; padding: 8px 11px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .pi-brand { font-weight: 800; font-size: 12px; color: #713F12; letter-spacing: 0.3px; }
+  .pi-cd { background: #713F12; color: #FEF9C3; font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .pi-nav { display: flex; gap: 4px; }
+  .pi-nav button { background: #FEF08A; color: #713F12; border: 1px solid #CA8A04; border-radius: 6px; width: 26px; height: 24px; font-weight: 800; cursor: pointer; font-size: 12px; padding: 0; }
+  .pi-datebox { padding: 10px 12px 8px; border-bottom: 1px solid #FDE047; cursor: pointer; }
+  .pi-daterow { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .pi-date { font-size: 16px; font-weight: 800; color: #422006; }
+  .pi-badge { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 6px; color: #fff; background: #CA8A04; white-space: nowrap; }
+  .pi-sub { font-size: 11.5px; color: #854D0E; margin-top: 2px; }
+  .pi-bar { height: 6px; background: #FDE68A; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+  .pi-bar-fill { height: 100%; background: #16A34A; width: 0%; transition: width 0.25s; }
+  .pi-prog-txt { font-size: 10.5px; color: #A16207; margin-top: 3px; display: flex; justify-content: space-between; }
+  .pi-tasks { padding: 8px 10px; flex: 1; display: flex; flex-direction: column; gap: 6px; }
+  .pi-card { display: flex; align-items: flex-start; gap: 8px; background: #FFFBEB; border-left: 4px solid #DC2626; border-radius: 8px; padding: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+  .pi-card.done { opacity: 0.6; background: #FEF3C7; }
+  .pi-card.done .pi-ttext { text-decoration: line-through; color: #92400E; }
+  .pi-chk { width: 21px; height: 21px; margin-top: 1px; accent-color: #16A34A; flex-shrink: 0; cursor: pointer; }
+  .pi-tbadge { display: inline-block; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; margin-bottom: 3px; }
+  .pi-ttext { font-size: 12.5px; line-height: 1.35; color: #292524; }
+  .pi-foot { padding: 8px 10px 10px; }
+  .pi-openbtn { display: block; width: 100%; text-align: center; text-decoration: none; background: #78350F; color: #FEF9C3; font-weight: 800; font-size: 13px; padding: 10px; border-radius: 9px; }
+  .setup { padding: 18px; text-align: center; font-size: 13px; color: #713F12; }
+</style>
+</head>
+<body>
+<div id="app"><div class="setup">Yükleniyor...</div></div>
+<script>
+const CFG_KEY = 'deu_final_sync_cfg_v1';
+const CACHE_KEY = 'deu_final_cache_v1';
+
+function loadCfg() {
+  const hash = (location.hash || '').replace(/^#/, '');
+  const params = new URLSearchParams(hash);
+  let gist = params.get('gist');
+  let token = params.get('token');
+  if (gist && token) {
+    try { localStorage.setItem(CFG_KEY, JSON.stringify({ gist, token })); } catch {}
+    return { gist, token };
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
+    if (saved && saved.gist && saved.token) return saved;
+  } catch {}
+  return null;
+}
+
+const cfg = loadCfg();
+let store = null;
+try { store = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch {}
+let selectedDate = getTurkeyDateStr();
+let syncStatus = 'Bağlanıyor...';
+let pushing = false;
+
+function getTurkeyDateStr() {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts(new Date());
+    return parts.find(p => p.type === 'year').value + '-' +
+           parts.find(p => p.type === 'month').value + '-' +
+           parts.find(p => p.type === 'day').value;
+  } catch { return new Date().toISOString().slice(0, 10); }
+}
+
+function courseColor(c) {
+  return ({
+    'Circuit I': '#DC2626', 'Complex': '#E11D48', 'Semiconductor': '#D97706',
+    'Diff Eq': '#2563EB', 'Logic': '#059669', 'Lab-I': '#7C3AED'
+  })[c] || '#0F766E';
+}
+
+function nextExamText() {
+  if (!store || !store.data) return '';
+  const today = new Date(getTurkeyDateStr() + 'T00:00:00');
+  const up = store.data.courses
+    .map(c => ({ name: c.short, time: c.examTime, days: Math.round((new Date(c.examDate + 'T00:00:00') - today) / 86400000) }))
+    .filter(x => x.days >= 0)
+    .sort((a, b) => a.days - b.days);
+  if (!up.length) return 'Finaller bitti!';
+  const n = up[0];
+  if (n.days === 0) return 'BUGÜN: ' + n.name + ' (' + n.time + ')';
+  if (n.days === 1) return 'YARIN: ' + n.name + ' (' + n.time + ')';
+  return n.name + "'e " + n.days + ' gün';
+}
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function fullPageUrl() {
+  if (!cfg) return 'index.html';
+  return 'index.html#gist=' + encodeURIComponent(cfg.gist) + '&token=' + encodeURIComponent(cfg.token);
+}
+
+async function pullGist() {
+  if (!cfg || pushing) return;
+  try {
+    const res = await fetch('https://api.github.com/gists/' + cfg.gist + '?t=' + Date.now(), {
+      headers: { 'Authorization': 'token ' + cfg.token, 'Accept': 'application/vnd.github.v3+json' },
+      cache: 'no-store'
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const gistObj = await res.json();
+    const f = gistObj.files['schedule_sync.json'];
+    if (f && f.content) {
+      const remote = JSON.parse(f.content);
+      if (!store || (remote.updatedAt || 0) >= (store.updatedAt || 0)) {
+        store = remote;
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify(store)); } catch {}
+      }
+      syncStatus = 'Senkron ✓';
+      render();
+    }
+  } catch (e) {
+    syncStatus = store ? 'Çevrimdışı (önbellek)' : 'Bağlantı hatası';
+    render();
+  }
+}
+
+async function toggleTask(taskId, isDone) {
+  if (!store || !store.data || !cfg) return;
+  for (const d of store.data.days) {
+    for (const t of d.tasks) {
+      if (t.id === taskId) t.done = isDone;
+    }
+  }
+  store.updatedAt = Date.now();
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(store)); } catch {}
+  syncStatus = 'Kaydediliyor...';
+  pushing = true;
+  render();
+  try {
+    const res = await fetch('https://api.github.com/gists/' + cfg.gist, {
+      method: 'PATCH',
+      headers: {
+        'Authorization': 'token ' + cfg.token,
+        'Accept': 'application/vnd.github.v3+json',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ files: { 'schedule_sync.json': { content: JSON.stringify(store) } } })
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    syncStatus = 'Senkron ✓';
+  } catch {
+    syncStatus = 'Kaydetme hatası';
+  } finally {
+    pushing = false;
+    render();
+  }
+}
+
+function shiftDay(delta) {
+  if (!store || !store.data) return;
+  const days = store.data.days;
+  const idx = days.findIndex(d => d.date === selectedDate);
+  const n = idx + delta;
+  if (n >= 0 && n < days.length) { selectedDate = days[n].date; render(); }
+}
+
+function goToday() { selectedDate = getTurkeyDateStr(); render(); }
+
+function render() {
+  const app = document.getElementById('app');
+  if (!cfg) {
+    app.innerHTML = '<div class="setup"><b>Kurulum gerekli</b><br><br>PC&#39;deki QR kodu okutarak ya da kişisel widget linkini kullanarak aç.</div>';
+    return;
+  }
+  if (!store || !store.data) {
+    app.innerHTML = '<div class="setup">' + esc(syncStatus) + '</div>';
+    return;
+  }
+  const days = store.data.days;
+  const todayStr = getTurkeyDateStr();
+  let idx = days.findIndex(d => d.date === selectedDate);
+  if (idx === -1) {
+    idx = selectedDate < days[0].date ? 0 : days.length - 1;
+    selectedDate = days[idx].date;
+  }
+  const day = days[idx];
+  const doneCnt = day.tasks.filter(t => t.done).length;
+  const pct = day.tasks.length ? Math.round((doneCnt * 100) / day.tasks.length) : 0;
+
+  let badgeTxt = 'BUGÜN', badgeBg = '#CA8A04';
+  if (day.date !== todayStr) { badgeTxt = 'BUGÜNE DÖN'; badgeBg = '#A16207'; }
+  else if (day.isExam) { badgeTxt = 'SINAV'; badgeBg = '#DC2626'; }
+  else if (day.isOff) { badgeTxt = 'OFF'; badgeBg = '#0D9488'; }
+
+  const tasksHtml = day.tasks.map(t => {
+    const col = courseColor(t.course);
+    return `<div class="pi-card ${t.done ? 'done' : ''}" style="border-left-color:${col}">
+      <input class="pi-chk" type="checkbox" ${t.done ? 'checked' : ''} onchange="toggleTask('${t.id}', this.checked)">
+      <div style="flex:1">
+        <div class="pi-tbadge" style="background:${col}">${esc(t.course)} • ${esc(t.duration)}</div>
+        <div class="pi-ttext">${esc(t.text)}</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  app.innerHTML = `<div class="pi-wrap">
+    <div class="pi-top">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <span class="pi-brand">FİNAL POST-IT</span>
+        <span class="pi-cd">${esc(nextExamText())}</span>
+      </div>
+      <div class="pi-nav">
+        <button onclick="shiftDay(-1)">&lt;</button>
+        <button onclick="shiftDay(1)">&gt;</button>
+        <button onclick="pullGist()" title="Yenile">↻</button>
+      </div>
+    </div>
+    <div class="pi-datebox" onclick="location.href=fullPageUrl()">
+      <div class="pi-daterow">
+        <span class="pi-date">${esc(day.label)}</span>
+        <span class="pi-badge" style="background:${badgeBg}" onclick="event.stopPropagation(); goToday();">${badgeTxt}</span>
+      </div>
+      <div class="pi-sub">${esc(day.subtitle)}</div>
+      <div class="pi-bar"><div class="pi-bar-fill" style="width:${pct}%"></div></div>
+      <div class="pi-prog-txt"><span>${doneCnt} / ${day.tasks.length} görev</span><span>${esc(syncStatus)}</span></div>
+    </div>
+    <div class="pi-tasks">${tasksHtml}</div>
+    <div class="pi-foot">
+      <a class="pi-openbtn" href="${fullPageUrl()}">Tüm Final Programını Aç →</a>
+    </div>
+  </div>`;
+}
+
+render();
+pullGist();
+setInterval(pullGist, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pullGist(); });
+</script>
+</body>
+</html>
