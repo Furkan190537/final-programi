@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0F172A">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Final Çalışma Programı (DEÜ EEE)</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; font-family: 'Segoe UI', Roboto, system-ui, sans-serif; }
+  body { margin: 0; padding: 16px; background: #0F172A; color: #E2E8F0; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  .title { font-size: 20px; font-weight: 800; color: #FEF08A; margin: 0; }
+  .overall { font-size: 12.5px; color: #94A3B8; margin-top: 3px; }
+  .ov-bar { height: 7px; max-width: 380px; background: #1E293B; border-radius: 4px; margin-top: 6px; overflow: hidden; }
+  .ov-fill { height: 100%; background: #22C55E; width: 0%; transition: width 0.25s; }
+  .top-btns { display: flex; gap: 8px; }
+  .tbtn { background: #334155; color: #E2E8F0; border: none; padding: 8px 12px; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer; text-decoration: none; }
+  .tbtn.yellow { background: #FACC15; color: #0F172A; }
+  .courses { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .c-card { background: #1E293B; border-radius: 9px; padding: 9px 10px; border-top: 4px solid #64748B; cursor: pointer; }
+  .c-card.active { outline: 2px solid #FACC15; }
+  .c-name { font-weight: 800; font-size: 13.5px; color: #F8FAFC; }
+  .c-exam { font-size: 11px; color: #FDE047; margin-top: 2px; }
+  .c-meta { font-size: 10.5px; color: #94A3B8; margin-top: 2px; }
+  .c-prog { font-size: 11px; color: #CBD5E1; font-weight: 700; margin-top: 4px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .f-pill { background: #334155; color: #E2E8F0; border: none; padding: 6px 11px; border-radius: 7px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .f-pill.active { background: #FACC15; color: #0F172A; }
+  .phase { font-size: 15px; font-weight: 800; color: #FDE047; margin: 18px 0 8px; border-bottom: 1px solid #334155; padding-bottom: 4px; }
+  .day-card { background: #162033; border: 1px solid #334155; border-radius: 11px; padding: 12px; margin-bottom: 9px; }
+  .day-card.today { border: 2px solid #FACC15; background: #1E293B; }
+  .day-card.exam { border-left: 5px solid #EF4444; }
+  .day-card.off { border-left: 5px solid #14B8A6; }
+  .day-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .day-lbl { font-size: 14.5px; font-weight: 800; color: #F8FAFC; }
+  .day-sub { font-size: 11.5px; color: #94A3B8; }
+  .pill { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 6px; margin-left: 6px; }
+  .pill-today { background: #FACC15; color: #0F172A; }
+  .pill-exam { background: #EF4444; color: #fff; }
+  .pill-off { background: #14B8A6; color: #042F2E; }
+  .row { display: flex; align-items: flex-start; gap: 9px; background: #0F172A; border-left: 4px solid #64748B; border-radius: 7px; padding: 9px 10px; margin-top: 6px; }
+  .row.done { opacity: 0.58; }
+  .row.done .r-txt { text-decoration: line-through; color: #64748B; }
+  .r-chk { width: 21px; height: 21px; margin-top: 1px; accent-color: #22C55E; flex-shrink: 0; cursor: pointer; }
+  .r-badge { color: #fff; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 5px; white-space: nowrap; flex-shrink: 0; }
+  .r-txt { font-size: 13px; line-height: 1.4; color: #E2E8F0; }
+  .sync-dot { color: #4ADE80; font-weight: 700; }
+  .empty { text-align: center; padding: 48px 16px; color: #94A3B8; }
+</style>
+</head>
+<body>
+<div id="app"><div class="empty">Yükleniyor...</div></div>
+<script>
+const CFG_KEY = 'deu_final_sync_cfg_v1';
+const CACHE_KEY = 'deu_final_cache_v1';
+
+function loadCfg() {
+  const hash = (location.hash || '').replace(/^#/, '');
+  const params = new URLSearchParams(hash);
+  let gist = params.get('gist');
+  let token = params.get('token');
+  if (gist && token) {
+    try { localStorage.setItem(CFG_KEY, JSON.stringify({ gist, token })); } catch {}
+    try { history.replaceState(null, '', location.pathname); } catch {}
+    return { gist, token };
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
+    if (saved && saved.gist && saved.token) return saved;
+  } catch {}
+  return null;
+}
+
+const cfg = loadCfg();
+let store = null;
+try { store = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch {}
+let currentFilter = 'Tümü';
+let syncStatus = 'Bağlanıyor...';
+let pushing = false;
+
+function getTurkeyDateStr() {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts(new Date());
+    return parts.find(p => p.type === 'year').value + '-' +
+           parts.find(p => p.type === 'month').value + '-' +
+           parts.find(p => p.type === 'day').value;
+  } catch { return new Date().toISOString().slice(0, 10); }
+}
+
+function courseColor(c) {
+  return ({
+    'Circuit I': '#DC2626', 'Complex': '#E11D48', 'Semiconductor': '#D97706',
+    'Diff Eq': '#2563EB', 'Logic': '#059669', 'Lab-I': '#7C3AED'
+  })[c] || '#0F766E';
+}
+
+function nextExamText() {
+  if (!store || !store.data) return '';
+  const today = new Date(getTurkeyDateStr() + 'T00:00:00');
+  const up = store.data.courses
+    .map(c => ({ name: c.short, time: c.examTime, days: Math.round((new Date(c.examDate + 'T00:00:00') - today) / 86400000) }))
+    .filter(x => x.days >= 0)
+    .sort((a, b) => a.days - b.days);
+  if (!up.length) return 'Finaller bitti!';
+  const n = up[0];
+  if (n.days === 0) return 'BUGÜN: ' + n.name + ' (' + n.time + ')';
+  if (n.days === 1) return 'YARIN: ' + n.name + ' (' + n.time + ')';
+  return n.name + "'e " + n.days + ' gün';
+}
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function widgetUrl() {
+  if (!cfg) return 'widget.html';
+  return 'widget.html#gist=' + encodeURIComponent(cfg.gist) + '&token=' + encodeURIComponent(cfg.token);
+}
+
+async function pullGist() {
+  if (!cfg || pushing) return;
+  try {
+    const res = await fetch('https://api.github.com/gists/' + cfg.gist + '?t=' + Date.now(), {
+      headers: { 'Authorization': 'token ' + cfg.token, 'Accept': 'application/vnd.github.v3+json' },
+      cache: 'no-store'
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const gistObj = await res.json();
+    const f = gistObj.files['schedule_sync.json'];
+    if (f && f.content) {
+      const remote = JSON.parse(f.content);
+      if (!store || (remote.updatedAt || 0) >= (store.updatedAt || 0)) {
+        store = remote;
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify(store)); } catch {}
+      }
+      syncStatus = 'Senkron ✓';
+      render();
+    }
+  } catch {
+    syncStatus = store ? 'Çevrimdışı (önbellek)' : 'Bağlantı hatası';
+    render();
+  }
+}
+
+async function toggleTask(taskId, isDone) {
+  if (!store || !store.data || !cfg) return;
+  for (const d of store.data.days) {
+    for (const t of d.tasks) {
+      if (t.id === taskId) t.done = isDone;
+    }
+  }
+  store.updatedAt = Date.now();
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(store)); } catch {}
+  syncStatus = 'Kaydediliyor...';
+  pushing = true;
+  render();
+  try {
+    const res = await fetch('https://api.github.com/gists/' + cfg.gist, {
+      method: 'PATCH',
+      headers: {
+        'Authorization': 'token ' + cfg.token,
+        'Accept': 'application/vnd.github.v3+json',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ files: { 'schedule_sync.json': { content: JSON.stringify(store) } } })
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    syncStatus = 'Senkron ✓';
+  } catch {
+    syncStatus = 'Kaydetme hatası';
+  } finally {
+    pushing = false;
+    render();
+  }
+}
+
+function setFilter(f) {
+  currentFilter = (currentFilter === f && f !== 'Tümü') ? 'Tümü' : f;
+  render();
+}
+
+function render() {
+  const app = document.getElementById('app');
+  if (!cfg) {
+    app.innerHTML = '<div class="empty"><h2>Kurulum Gerekli</h2><p>PC&#39;deki QR kodu tabletle okutarak bu sayfayı ilk kez aç, otomatik bağlanacak.</p></div>';
+    return;
+  }
+  if (!store || !store.data) {
+    app.innerHTML = '<div class="empty">' + esc(syncStatus) + '</div>';
+    return;
+  }
+  const todayStr = getTurkeyDateStr();
+  let tot = 0, dn = 0;
+  store.data.days.forEach(d => d.tasks.forEach(t => { tot++; if (t.done) dn++; }));
+  const pct = tot ? Math.round((dn * 100) / tot) : 0;
+
+  const coursesHtml = store.data.courses.map(c => {
+    let ct = 0, cd = 0;
+    store.data.days.forEach(d => d.tasks.forEach(t => { if (t.course === c.short) { ct++; if (t.done) cd++; } }));
+    return `<div class="c-card ${currentFilter === c.short ? 'active' : ''}" style="border-top-color:${c.color}" onclick="setFilter('${c.short}')">
+      <div class="c-name">${esc(c.short)}</div>
+      <div class="c-exam">${esc(c.examLabel)}</div>
+      <div class="c-meta">Vize: ${esc(c.grade)}</div>
+      <div class="c-prog">${cd}/${ct} • ${esc(c.hours)}</div>
+    </div>`;
+  }).join('');
+
+  const filters = ['Tümü','Circuit I','Complex','Semiconductor','Diff Eq','Logic','Lab-I'];
+  const filtersHtml = filters.map(f =>
+    `<button class="f-pill ${currentFilter === f ? 'active' : ''}" onclick="setFilter('${f}')">${f}</button>`
+  ).join('');
+
+  let lastPhase = '';
+  const daysHtml = store.data.days.map(d => {
+    const fTasks = d.tasks.filter(t => currentFilter === 'Tümü' || t.course === currentFilter);
+    if (!fTasks.length) return '';
+    let out = '';
+    if (d.phase !== lastPhase) {
+      out += `<div class="phase">${esc(d.phase)}</div>`;
+      lastPhase = d.phase;
+    }
+    const cls = [d.date === todayStr ? 'today' : '', d.isExam ? 'exam' : '', d.isOff ? 'off' : ''].join(' ');
+    let badges = '';
+    if (d.date === todayStr) badges += '<span class="pill pill-today">BUGÜN</span>';
+    if (d.isExam) badges += '<span class="pill pill-exam">SINAV</span>';
+    if (d.isOff) badges += '<span class="pill pill-off">OFF</span>';
+
+    const rows = fTasks.map(t => {
+      const col = courseColor(t.course);
+      return `<div class="row ${t.done ? 'done' : ''}" style="border-left-color:${col}">
+        <input class="r-chk" type="checkbox" ${t.done ? 'checked' : ''} onchange="toggleTask('${t.id}', this.checked)">
+        <span class="r-badge" style="background:${col}">${esc(t.course)} • ${esc(t.duration)}</span>
+        <div class="r-txt">${esc(t.text)}</div>
+      </div>`;
+    }).join('');
+
+    out += `<div class="day-card ${cls}">
+      <div class="day-head">
+        <div><span class="day-lbl">${esc(d.label)}</span>${badges}</div>
+        <div class="day-sub">${esc(d.subtitle)}</div>
+      </div>
+      ${rows}
+    </div>`;
+    return out;
+  }).join('');
+
+  app.innerHTML = `<div class="wrap">
+    <div class="top">
+      <div>
+        <h1 class="title">${esc(store.data.title)}</h1>
+        <div class="overall">Genel İlerleme: ${dn} / ${tot} görev (%${pct}) • ${esc(nextExamText())} • <span class="sync-dot">${esc(syncStatus)}</span></div>
+        <div class="ov-bar"><div class="ov-fill" style="width:${pct}%"></div></div>
+      </div>
+      <div class="top-btns">
+        <a class="tbtn yellow" href="${widgetUrl()}">Post-It Görünümü</a>
+        <button class="tbtn" onclick="pullGist()">↻ Yenile</button>
+      </div>
+    </div>
+    <div class="courses">${coursesHtml}</div>
+    <div class="filters">${filtersHtml}</div>
+    ${daysHtml}
+  </div>`;
+}
+
+render();
+pullGist();
+setInterval(pullGist, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pullGist(); });
+</script>
+</body>
+</html>
